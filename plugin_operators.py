@@ -2,7 +2,7 @@ import ipaddress
 import sys
 from queue import Queue
 from threading import Lock
-from time import time
+from time import perf_counter, time
 
 import bpy
 import mathutils
@@ -304,6 +304,8 @@ class ConnectionSetup:
         if not frames_batch:
             return None
 
+        t_eval_start = perf_counter()
+
         is_rec2 = bool(getattr(bpy.context.window_manager, "record2_status", False))
         is_rec1 = bool(getattr(bpy.context.window_manager, "record1_status", False))
         is_recording = is_rec1 or is_rec2
@@ -548,6 +550,23 @@ class ConnectionSetup:
             except Exception:
                 pass
             self.current_time = time()
+
+        eval_ms = (perf_counter() - t_eval_start) * 1000.0
+        NetworkTelemetry.record_scene_eval(eval_ms)
+
+        try:
+            wm = bpy.context.window_manager
+            if wm:
+                for win in wm.windows:
+                    scr = win.screen
+                    if scr:
+                        for area in scr.areas:
+                            if area.type == "VIEW_3D":
+                                for reg in area.regions:
+                                    if reg.type == "WINDOW":
+                                        reg.tag_redraw()
+        except Exception:
+            pass
 
         return None
 
