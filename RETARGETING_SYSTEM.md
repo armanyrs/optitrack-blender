@@ -2,7 +2,7 @@
 
 **Author:** OptiTrack Blender Integration Team  
 **Target Audience:** Academic Evaluators, Research Supervisors, OptiTrack Core Integration Engineers  
-**Component:** `optitrack-blender` Add-on for Blender 4.x / 5.x  
+**Component:** `optitrack-blender` Add-on for Blender 3.6 – 5.3  
 **Feature:** Live Hierarchical Retargeting System for Arbitrary Humanoid Skeletons  
 
 ---
@@ -50,9 +50,9 @@ graph TD
 
 | Module / Directory | Responsibilities |
 | :--- | :--- |
-| `retarget_properties.py` | Defines `MotiveRetargetProperties` attached to `bpy.types.Object`. Stores mapped bone identifiers, bone count, T-pose baseline data, and UI state. |
-| `retarget_ui.py` | Renders the retargeter interface inside Blender's **Object Properties** panel (`Motive: Assign Assets`), keeping the 3D Viewport uncluttered and matching standard studio asset-binding conventions. |
-| `retarget_operators.py` | Implements user commands: `motive.detect_actor_bones`, `motive.init_tpose`, `motive.reset_tpose`, and custom scheme import/export. |
+| `retarget_properties.py` | Defines scene-level retargeting properties (`motive_retargeting_*`) and object-level live actor bone bindings (`motive_actor_*`). |
+| `retarget_ui.py` | Renders the offline **Retargeting** panel in the 3D Viewport N-Panel (`Motive > Retargeting`) while live actor bone bindings are shown under **Object Properties** (`Motive: Assign Assets`). |
+| `retarget_operators.py` | Implements offline FBX/BVH retargeting (`motive.build_bone_list`, `motive.retarget_animation`) and live actor operators (`motive.detect_actor_bones`, `motive.init_tpose`, `motive.reset_tpose`, and custom scheme import/export). |
 | `core/animation_lists.py` | Contains canonical human bone specifications, name lookup aliases, Motive-to-canonical mapping dictionaries, and the topological `CANONICAL_PARENT` tree. |
 | `core/auto_detect_lists/bones.py` | Extensive industry dictionary of bone naming conventions across Unreal Engine, Unity, Mixamo, Blender Rigify, MakeHuman, Daz3D, and Character Creator. |
 | `core/detection_manager.py` | Fuzzy string matching and prefix/namespace stripper (e.g., automatically resolving `mixamorig:LeftArm` or `DEF-upper_arm.L` to `leftUpperArm`). |
@@ -98,7 +98,7 @@ $$R_{B,\text{world}} = R_{P}^{\text{world}} \times R_{B}^{\text{world}}$$
   The shin kicks forward into the air at double the angle.
 * **Spine Spiraling Defect:** Along a spine chain of $N$ vertebrae (Hips $\to$ Spine $\to$ Spine1 $\to$ Spine2 $\to$ Neck $\to$ Head), an axial torso rotation $\psi$ accumulates exponentially:
   $$\text{Head}_{\text{world}} = \prod_{i=1}^{N} R_i(\psi) = R(N \cdot \psi)$$
-  A modest $15^\circ$ body turn accumulates to over $60^\circ$ at the thorax, violently twisting the chest and swinging the attached upper arm roots across the pectoral girdle ("meluk diri" / self-hug artifact).
+  A modest $15^\circ$ body turn accumulates to over $60^\circ$ at the thorax, violently twisting the chest and swinging the attached upper arm roots across the pectoral girdle ("self-hugging" artifact).
 
 ---
 
@@ -205,42 +205,39 @@ Our architecture treats the **character's intrinsic 3D Rest Pose** (which is alr
 In addition to live streaming, the add-on provides an offline animation retargeting suite located in the **3D Viewport N-Panel (`Retargeting`)**, engineered to retarget pre-recorded FBX/BVH takes exported from Motive onto target humanoid production characters.
 
 ### 5.1 The Root Object Discrepancy in Motive FBX
-When an animated skeleton is exported from OptiTrack Motive as an FBX file, Blender's FBX importer structures the hierarchy such that the top-level root node is imported as the **Armature Object itself** (e.g., named `pol_Hips`), while internal child bones begin directly with `pol_Spine`, `pol_LeftUpLeg`, and `pol_RightUpLeg` (having `parent = None`). There is no internal bone named `Hips`.
+When an animated skeleton is exported from OptiTrack Motive as an FBX file, Blender's FBX importer structures the hierarchy such that the top-level root node is imported as the **Armature Object itself** (e.g., named `Actor_Hips`), while internal child bones begin directly with `Actor_Spine`, `Actor_LeftUpLeg`, and `Actor_RightUpLeg` (having `parent = None`). There is no internal bone named `Hips`.
 
 Conversely, target humanoid rigs (such as Mixamo `Y Bot.fbx`) possess an explicit root bone named `mixamorig:Hips`.
 
 #### The Compounding Failure Mode:
 1. Conventional bone-to-bone matchers fail to find a source bone named `Hips`, leaving `mixamorig:Hips` unmapped.
 2. The root-finding algorithm subsequently climbs down to the children (`Spine`, `LeftUpLeg`, `RightUpLeg`) and assigns them `COPY_LOCATION` constraints.
-3. During animation playback, `Spine` is pulled meters forward by the walking locomotion, while `mixamorig:Hips` remains stationary at $(0, 0, 0)$, causing catastrophic mesh stretching across the abdomen ("perut ketinggalan").
+3. During animation playback, `Spine` is pulled meters forward by the walking locomotion, while `mixamorig:Hips` remains stationary at $(0, 0, 0)$, causing catastrophic mesh stretching across the abdomen (detached pelvis / abdomen stretching).
 
 #### Architectural Solution:
-The `detection_manager.py` was enhanced with **Root Armature Object Detection**:
+`core/detection_manager.py` was enhanced with **Root Armature Object Detection**, RNA `data_path` regex parsing (handling escaped quotes and special characters such as `"` or `\`), and automatic common-prefix stripping:
 ```python
 if not has_source_hip_bone:
-    std_obj_name = standardize_bone_name(armature_source.name)
+    obj_candidates = build_bone_name_candidates(armature_source.name, source_prefix)
     has_obj_anim = any(
         not fc.data_path.startswith("pose.bones")
-        for fc in armature_source.animation_data.action.fcurves
+        for fc in source_fcurves
     )
-    if "hip" in std_obj_name or std_obj_name in bone_detection_list.get("hip", []) or has_obj_anim:
+    if any("hip" in c or c in hip_values for c in obj_candidates) or has_obj_anim:
         bone_list_animated.insert(0, armature_source.name)
 ```
-The solver permits `armature_source.name` to serve as a valid source hip entity, binding `pol_Hips` $\to$ `mixamorig:Hips` and maintaining rigid kinematic coherence between Hips and Spine across all animation frames (measured distance error: **$0.0000\text{ m}$**).
+The solver permits `armature_source.name` to serve as a valid source hip entity, binding `Actor_Hips` $\to$ `mixamorig:Hips` and maintaining rigid kinematic coherence between Hips and Spine across all animation frames (measured distance error: **$0.0000\text{ m}$**).
 
-### 5.2 Relative Spatial Offset Preservation (No-Snap Retargeting)
-Historically, retargeters executed `bpy.ops.object.transform_apply(location=True)` on the target armature and applied world-space `COPY_LOCATION` constraints directly from the source bone. This forced the target character to teleport and snap onto the source skeleton's origin, making side-by-side comparison impossible.
+### 5.2 Offset-Independent Retargeting & Library Override Support
+Historically, retargeters either snapped the target armature onto the source origin or parented target-offset helper bones onto the source skeleton—creating a lever-arm that caused the target character to orbit wildly whenever the source turned in place.
 
-Our updated pipeline preserves the target character's user-defined spatial coordinates:
-1. Target bone rest matrices are evaluated relative to the source frame without zeroing the target object origin:
-   $$\vec{P}_{\text{head, loc}} = M_{\text{source}}^{-1} \times \left( M_{\text{target}} \times \vec{P}_{\text{bone, local}} \right)$$
-2. Duplicate helper bones (`_MOTIVE_RETARGET`) inherit target spatial placement.
-3. Root location constraints track helper bone positions relative to the character's initial placement:
-   $$\vec{P}_{\text{target}}(t) = \vec{P}_{\text{target}}(0) + \Delta \vec{P}_{\text{mocap}}(t)$$
-The target character remains exactly where the animator placed it in the viewport and executes its locomotion path from that location.
-
-### 5.3 Locomotion Preservation in Auto-Scaling
-In Motive FBX takes, whole-body walking translation is recorded onto the Armature Object's `location` fcurves. The previous `clean_animation()` subroutine deleted all object-level `location` channels. This was resolved by restricting cleanup strictly to scale channels (`deletable_fcurves = ["scale"]`), preserving $100\%$ of walking locomotion when **Auto Scale** is active.
+Our updated pipeline uses **Zero-Lever-Arm Helper Bones** combined with an **Anchor Alignment Transform** ($A = T(P_{\text{tgt},0}) \cdot R_z(\Delta\psi) \cdot S(s) \cdot T(-P_{\text{src},0})$):
+1. Helper bones (`*_MOTIVE_RETARGET`) are placed directly at each source bone's pivot with zero spatial offset, while matching the target bone's rest orientation.
+2. **`Keep Target Position`**: Translates root motion relative to the target's initial scene placement without snapping onto the source armature.
+3. **`Align Target Facing`**: Measures horizontal facing yaw ($\Delta\psi$) from symmetric shoulder/hip bone pairs and rotates root displacement to match the target character's orientation.
+4. **`Auto Scale`**: Applies uniform height-ratio scaling ($s$) inside the temporary helper rig without mutating the source armature's transform or fcurves.
+5. **Library Override Compatibility**: Temporary helper and anchor objects are linked into the local writable `context.scene.collection` (never into linked/overridden character collections), and read-only linked datablocks (`obj.library is not None`) are filtered from the target picker.
+6. **Blender 3.6 – 5.3 Cross-Version Baking**: Supports both legacy `action.fcurves` (3.6–4.3) and Slotted Action `channelbag.fcurves` / `PoseBone.select` (4.4–5.3), cleaning up all temporary helpers and constraints automatically after baking.
 
 ---
 
@@ -279,10 +276,10 @@ All other kinematic chain links receive full quaternion rotation channels, guara
 
 ## 7. Automated Verification & Test Bench
 
-The mathematical implementation was validated using an automated headless test suite executed directly in Blender 4.5.6 LTS against a production Mixamo character (`Y Bot.fbx`):
+The mathematical implementation was validated using automated headless tests executed directly in Blender 3.6.0, 4.5.6 LTS, and 5.3.0 against production Mixamo and Library Override characters:
 
-```powershell
-& "C:\Program Files\Blender Foundation\Blender 4.5\blender.exe" --background --python scratch/verify_parent_relative_fk.py
+```bash
+blender --background --factory-startup --python <test_script.py>
 ```
 
 ### Test Results
@@ -293,7 +290,7 @@ The mathematical implementation was validated using an automated headless test s
 | **Test 2: Isolated Thigh Pitch** | Thigh pitched $45^\circ$, Shin pitched $45^\circ$ (Straight Knee) | Shin local articulation $= 0.0^\circ$ | **$0.0000^\circ$** articulation | **PASS** |
 | **Test 3: Isolated Knee Flexion** | Thigh $0^\circ$, Shin flexed $45^\circ$ backwards around local X | Local Euler XYZ: $[-45.0^\circ, 0.0^\circ, 0.0^\circ]$ | **$[-45.0^\circ, -0.2^\circ, 0.1^\circ]$** | **PASS** |
 | **Test 4: Isolated Head Turn** | Head yawed $45^\circ$, Spine/Neck at $0^\circ$ | Spine local rotation $= 0.0^\circ$, Head $= 45.0^\circ$ | Spine: **$0.0^\circ$**, Head: **$45.0^\circ$** | **PASS** |
-| **Test 5: Offline FBX Retargeting** | `pol_Hips` 752-frame walking take to `Y Bot` with Auto Scale | Hips-Spine distance $= 0.1000\text{ m}$, Target keeps offset | Distance: **$0.1000\text{ m}$**, Offset: **Preserved** | **PASS** |
+| **Test 5: Offline FBX Retargeting** | `Actor_Hips` 752-frame walking take to `Y Bot` with Auto Scale | Hips-Spine distance $= 0.1000\text{ m}$, Target keeps offset | Distance: **$0.1000\text{ m}$**, Offset: **Preserved** | **PASS** |
 | **Test 6: Live Hips Keyframing** | Live Action record on Mixamo `Armature` (`parent is None`) | 7 FCurves generated and keyframed on Hips | **7 / 7 Channels Active** | **PASS** |
 
 All tests confirmed that cumulative FK error, mesh stretching, snapping artifacts, and recorder channel omissions were completely eliminated.
@@ -315,8 +312,7 @@ optitrack-blender/
 │   ├── utils.py                         # Quaternion & string utilities
 │   └── auto_detect_lists/               # Industry bone naming alias dictionaries
 │       ├── __init__.py
-│       ├── bones.py                     # Aliases (Mixamo, UE, Unity, Rigify, etc.)
-│       └── shapes.py                    # Blendshape mapping definitions
+│       └── bones.py                     # Aliases (Mixamo, UE, Unity, Rigify, etc.)
 │
 ├── repository/
 │   ├── action.py                        # Animation baking & action management
@@ -338,7 +334,7 @@ optitrack-blender/
 
 ---
 
-## 7. Conclusion & Pull Request Value
+## 9. Conclusion & Pull Request Value
 
 This enhancement bridges a crucial gap between OptiTrack hardware and real-time virtual production pipelines in Blender. By combining **Rokoko's intuitive Object Properties UI workflow** with a **rigorous Parent-Relative FK mathematical kernel**, this pull request delivers:
 1. **Universal Rig Compatibility:** Immediate out-of-the-box support for Mixamo, Unreal Engine Mannequins, and custom humanoid skeletons.

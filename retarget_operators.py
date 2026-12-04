@@ -1,7 +1,6 @@
 import copy
 import math
 import os
-import time
 import bpy
 import bpy_extras
 import mathutils
@@ -770,142 +769,9 @@ class MOTIVE_OT_retarget_animation(Operator):
         self.report({"INFO"}, "Successfully retargeted animation!")
         return {"FINISHED"}
 
-    def find_root_bones(self, armature_target):
-        root_bones = [b for b in armature_target.pose.bones if not b.parent]
-        root_bones_animated = []
-        target_bones = [item.bone_name_target for item in self.retarget_bone_list]
-        while root_bones:
-            for bone in list(root_bones):
-                root_bones.remove(bone)
-                if bone.name in target_bones:
-                    root_bones_animated.append(bone.name)
-                else:
-                    for bone_child in bone.children:
-                        root_bones.append(bone_child)
-        return root_bones_animated
-
-    def clean_animation(self, armature_source):
-        deletable_fcurves = ["scale"]
-        if not armature_source.animation_data or not armature_source.animation_data.action:
-            return
-        fcurves = _get_action_fcurves(armature_source.animation_data.action, armature_source)
-        if not fcurves:
-            return
-        for fcurve in list(fcurves):
-            if fcurve.data_path in deletable_fcurves:
-                fcurves.remove(fcurve)
-
-    def get_and_reset_pose_rotations(self, armature):
-        bpy.ops.object.select_all(action="DESELECT")
-        utils.set_active(armature)
-        bpy.ops.object.mode_set(mode="POSE")
-
-        pose_rotations = {}
-        for bone in armature.pose.bones:
-            if bone.rotation_mode == "QUATERNION":
-                pose_rotations[bone.name] = copy.deepcopy(bone.rotation_quaternion)
-                bone.rotation_quaternion = (1, 0, 0, 0)
-            else:
-                pose_rotations[bone.name] = copy.deepcopy(bone.rotation_euler)
-                bone.rotation_euler = (0, 0, 0)
-
-        bpy.ops.object.mode_set(mode="OBJECT")
-        return pose_rotations
-
-    def scale_armature(self, armature_source, armature_target, root_bones):
-        source_min = None
-        source_min_root = None
-        target_min = None
-        target_min_root = None
-
-        for item in self.retarget_bone_list:
-            bone_source = armature_source.pose.bones.get(item.bone_name_source)
-            bone_target = armature_target.pose.bones.get(item.bone_name_target)
-            if not bone_target:
-                continue
-
-            if bone_source:
-                bone_source_z = (armature_source.matrix_world @ bone_source.head)[2]
-            elif item.bone_name_source == armature_source.name:
-                bone_source_z = armature_source.matrix_world.translation[2]
-            else:
-                continue
-
-            bone_target_z = (armature_target.matrix_world @ bone_target.head)[2]
-
-            if item.bone_name_target in root_bones:
-                if source_min_root is None or source_min_root > bone_source_z:
-                    source_min_root = bone_source_z
-                if target_min_root is None or target_min_root > bone_target_z:
-                    target_min_root = bone_target_z
-
-            if source_min is None or source_min > bone_source_z:
-                source_min = bone_source_z
-            if target_min is None or target_min > bone_target_z:
-                target_min = bone_target_z
-
-        if source_min_root is None or source_min is None or target_min_root is None or target_min is None:
-            return
-
-        source_height = source_min_root - source_min
-        target_height = target_min_root - target_min
-
-        if not source_height or not target_height:
-            return
-
-        scale_factor = target_height / source_height
-        armature_source.scale *= scale_factor
-
-    def read_anim_start_end(self, armature):
-        frame_start = None
-        frame_end = None
-        for fcurve in detection_manager.iter_action_fcurves(armature):
-            for key in fcurve.keyframe_points:
-                keyframe = key.co.x
-                if frame_start is None or keyframe < frame_start:
-                    frame_start = keyframe
-                if frame_end is None or keyframe > frame_end:
-                    frame_end = keyframe
-        return frame_start or 1, frame_end or 250
-
-    def copy_rest_pose(self, context, armature_source):
-        context.scene.tool_settings.use_keyframe_insert_auto = False
-
-        bpy.ops.object.mode_set(mode="OBJECT")
-        bpy.ops.object.select_all(action="DESELECT")
-        utils.set_active(armature_source)
-        bpy.ops.object.mode_set(mode="OBJECT")
-
-        bpy.ops.object.duplicate_move(
-            OBJECT_OT_duplicate={"linked": False, "mode": "TRANSLATION"},
-            TRANSFORM_OT_translate={"value": (0, 0, 0)},
-        )
-
-        source_armature_copy = context.object
-        source_armature_copy.name = armature_source.name + "_copy"
-
-        bpy.ops.object.select_all(action="DESELECT")
-        utils.set_active(source_armature_copy)
-        bpy.ops.object.mode_set(mode="OBJECT")
-        bpy.ops.object.mode_set(mode="POSE")
-
-        action_tmp = source_armature_copy.animation_data.action
-        source_armature_copy.animation_data.action = None
-        bpy.ops.pose.armature_apply()
-        source_armature_copy.animation_data.action = action_tmp
-
-        for bone in source_armature_copy.pose.bones:
-            constraint = bone.constraints.new("COPY_TRANSFORMS")
-            constraint.name = bone.name
-            constraint.target = armature_source
-            constraint.subtarget = bone.name
-
-        bpy.ops.object.mode_set(mode="OBJECT")
-        return source_armature_copy
-
     def bake_animation(self, armature_source, armature_target, root_bones):
         frame_split = 25
-        frame_start, frame_end = self.read_anim_start_end(armature_source)
+        frame_start, frame_end = _read_anim_start_end(armature_source)
         frame_start, frame_end = int(frame_start), int(frame_end)
         utils.set_active(armature_target)
 

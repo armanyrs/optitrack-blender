@@ -11,10 +11,6 @@ def object_handler(scene):
     SkeletonRepository.purge_invalid_objects()
     if bpy.context.window_manager.connection_status == True:
         existing_conn = ConnectOperator.connection_setup
-        # print("inside handler: ", existing_conn.assets_motive)
-        # if bpy.context.window_manager.operators:
-        #     last_operator = bpy.context.window_manager.operators[-1].bl_idname
-        #     if last_operator == "OBJECT_OT_delete" or last_operator == "OUTLINER_OT_delete": # check if any object is deleted with the scene update
         deleted_ids = []
         for key in list(existing_conn.rev_assets_blender.keys()):
             obj_ref = existing_conn.rev_assets_blender[key].get("obj")
@@ -44,7 +40,6 @@ def object_handler(scene):
                     if id_tuple[2] in existing_conn.assets_blender:
                         existing_conn.assets_blender[id_tuple[2]].pop(id_tuple[1], None)
                     existing_conn.rev_assets_blender.pop(id_tuple[0], None)
-                print("Object deleted, ID: ", id_tuple)
 
         for (
             obj
@@ -56,8 +51,6 @@ def object_handler(scene):
                 asset_type = "skeleton"
             else:
                 asset_type = obj.type
-            # print("inside object_handler: ", existing_connection.assets_motive)
-            # print("asset: ", obj.name, " ", obj.type, " ", asset)
             if uid not in existing_conn.rev_assets_blender:
                 existing_conn.rev_assets_blender[uid] = {
                     "obj": obj,
