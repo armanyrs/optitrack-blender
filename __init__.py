@@ -2,7 +2,7 @@
 bl_info = {
     "name": "Motive Blender Plugin",
     "author": "OptiTrack",
-    "version": (1, 2, 2),
+    "version": (1, 3, 0),
     "blender": (3, 6, 0),
     "location": "View3D > Toolbar > Motive",
     "description": "Stream Motive asset data and retarget motion in Blender",

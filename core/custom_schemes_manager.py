@@ -1,189 +1,180 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Persistence helpers for user-defined character bone naming schemes."""
+
 import json
-import os
 import pathlib
 import bpy
 
 from . import detection_manager
 
-main_dir = str(pathlib.Path(os.path.dirname(__file__)).parent.resolve())
-resources_dir = os.path.join(main_dir, "resources")
-custom_bones_dir = os.path.join(resources_dir, "custom_bones")
-custom_bone_list_file = os.path.join(custom_bones_dir, "custom_bone_list.json")
+DEFAULT_SCHEME_PATH = (
+    pathlib.Path(__file__).resolve().parent.parent
+    / "resources"
+    / "custom_bones"
+    / "custom_bone_list.json"
+)
+SCHEME_FORMAT = "optitrack_motive_bone_schemes"
+SCHEME_VERSION = 1
 
 
-def get_source_armature():
-    if hasattr(bpy.context.scene, "motive_retargeting_armature_source"):
-        return bpy.context.scene.motive_retargeting_armature_source
-    return None
-
-
-def get_target_armature():
-    if hasattr(bpy.context.scene, "motive_retargeting_armature_target"):
-        return bpy.context.scene.motive_retargeting_armature_target
-    return None
-
-
-def save_retargeting_to_list():
-    armature_target = get_target_armature()
-    if not armature_target:
-        return
-    retargeting_dict = detection_manager.detect_retarget_bones()
-
-    bone_list_prop = getattr(bpy.context.scene, "motive_retargeting_bone_list", None)
-    if not bone_list_prop:
-        return
-
-    for bone_item in bone_list_prop:
-        if not bone_item.bone_name_source or not bone_item.bone_name_target:
+def _normalize_scheme_map(raw_bones):
+    cleaned = {}
+    if not isinstance(raw_bones, dict):
+        return cleaned
+    for key, aliases in raw_bones.items():
+        if not isinstance(aliases, list):
             continue
-
-        bone_name_key = bone_item.bone_name_key
-        bone_name_source = bone_item.bone_name_source.lower()
-        bone_name_target = bone_item.bone_name_target.lower()
-        
-        detected_info = retargeting_dict.get(bone_item.bone_name_source)
-        if not detected_info:
-            continue
-        bone_name_target_detected, bone_name_key_detected = detected_info
-
-        if bone_name_target_detected == bone_item.bone_name_target:
-            continue
-
-        if bone_name_key_detected and bone_name_key_detected != "spine":
-            if not detection_manager.bone_detection_list_custom.get(bone_name_key_detected):
-                detection_manager.bone_detection_list_custom[bone_name_key_detected] = []
-
-            if bone_name_target_detected.lower() in detection_manager.bone_detection_list_custom[bone_name_key_detected]:
-                if bone_name_key_detected.startswith("custom_bone_") and len(detection_manager.bone_detection_list_custom[bone_name_key_detected]) == 2:
-                    detection_manager.bone_detection_list_custom.pop(bone_name_key_detected)
-                else:
-                    detection_manager.bone_detection_list_custom[bone_name_key_detected].remove(bone_name_target_detected.lower())
-
-                detection_manager.bone_detection_list = detection_manager.combine_lists(
-                    detection_manager.bone_detection_list_unmodified,
-                    detection_manager.bone_detection_list_custom,
-                )
-
-                retargeting_dict = detection_manager.detect_retarget_bones()
-                bone_name_detected_new, _ = retargeting_dict.get(bone_item.bone_name_source, ("", ""))
-                if bone_name_detected_new.lower() == bone_name_target:
-                    continue
-
-            if bone_name_target not in detection_manager.bone_detection_list_custom[bone_name_key_detected]:
-                detection_manager.bone_detection_list_custom[bone_name_key_detected] = [
-                    bone_name_target
-                ] + detection_manager.bone_detection_list_custom[bone_name_key_detected]
-            continue
-
-        detection_manager.bone_detection_list_custom["custom_bone_" + bone_name_source] = [
-            bone_name_source,
-            bone_name_target,
-        ]
-
-    save_to_file_and_update()
+        unique_aliases = []
+        for alias in aliases:
+            if not isinstance(alias, str):
+                continue
+            low = alias.strip().lower()
+            if low and low not in unique_aliases:
+                unique_aliases.append(low)
+        if unique_aliases:
+            cleaned[str(key)] = unique_aliases
+    return cleaned
 
 
-def save_live_data_bone_to_list(bone_key, bone_name, bone_name_previous=None):
-    if not detection_manager.bone_detection_list_custom.get(bone_key):
-        detection_manager.bone_detection_list_custom[bone_key] = []
+def load_custom_schemes(file_path=DEFAULT_SCHEME_PATH):
+    """Loads custom bone alias mappings from a JSON scheme file."""
+    path = pathlib.Path(file_path)
+    if not path.is_file():
+        return {}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
 
-    if bone_name_previous:
-        prev_clean = bone_name_previous.lower()
-        if prev_clean in [b.lower() for b in detection_manager.bone_detection_list_custom[bone_key]]:
-            detection_manager.bone_detection_list_custom[bone_key] = [
-                b for b in detection_manager.bone_detection_list_custom[bone_key] if b.lower() != prev_clean
-            ]
-
-    clean_name = bone_name.lower()
-    if clean_name not in [b.lower() for b in detection_manager.bone_detection_list_custom[bone_key]]:
-        detection_manager.bone_detection_list_custom[bone_key].insert(0, clean_name)
+    if not isinstance(payload, dict):
+        return {}
+    if payload.get("format") != SCHEME_FORMAT and payload.get("motive_custom_names") is None:
+        return {}
+    return _normalize_scheme_map(payload.get("bones", {}))
 
 
-def save_to_file_and_update():
-    save_custom_to_file()
+def save_custom_schemes(schemes, file_path=DEFAULT_SCHEME_PATH):
+    """Writes normalized custom bone alias mappings to a JSON file."""
+    path = pathlib.Path(file_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "format": SCHEME_FORMAT,
+        "version": SCHEME_VERSION,
+        "bones": _normalize_scheme_map(schemes),
+    }
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=4) + "\n", encoding="utf-8")
+
+
+def _persist_and_reload():
+    save_custom_schemes(detection_manager.custom_bone_aliases)
     detection_manager.load_detection_lists()
 
 
-def save_custom_to_file(file_path=custom_bone_list_file):
-    new_custom_list = clean_custom_list()
+def record_live_bone_override(canonical_key, selected_bone, previous_detected=""):
+    """Records a user's manual live-actor bone override into the custom scheme map."""
+    if not canonical_key or not selected_bone:
+        return
 
-    target_dir = os.path.dirname(file_path)
-    if target_dir and not os.path.isdir(target_dir):
-        os.makedirs(target_dir, exist_ok=True)
+    custom_map = detection_manager.custom_bone_aliases
+    aliases = list(custom_map.get(canonical_key, []))
 
-    with open(file_path, "w", encoding="utf8") as outfile:
-        json.dump(new_custom_list, outfile, ensure_ascii=False, indent=4)
+    prev_low = (previous_detected or "").strip().lower()
+    if prev_low:
+        aliases = [a for a in aliases if a.lower() != prev_low]
 
-
-def load_custom_lists_from_file(file_path=custom_bone_list_file):
-    custom_bone_list = {}
-    try:
-        with open(file_path, encoding="utf8") as file:
-            custom_bone_list = json.load(file)
-    except FileNotFoundError:
-        pass
-    except json.decoder.JSONDecodeError:
-        print("[Motive Retarget] Custom bone list is not a valid json file!")
-
-    has_valid_header = (
-        custom_bone_list.get("motive_custom_names") is not None
-        or custom_bone_list.get("rokoko_custom_names") is not None
-    )
-    if (
-        not has_valid_header
-        or custom_bone_list.get("version") is None
-        or custom_bone_list.get("bones") is None
-    ):
-        return {}, {}
-
-    return custom_bone_list.get("bones", {}), custom_bone_list.get("shapes", {})
+    sel_low = selected_bone.strip().lower()
+    aliases = [a for a in aliases if a.lower() != sel_low]
+    aliases.insert(0, sel_low)
+    custom_map[canonical_key] = aliases
 
 
-def clean_custom_list():
-    new_custom_list = {
-        "motive_custom_names": True,
-        "rokoko_custom_names": True,
-        "version": 1,
-        "bones": {},
-        "shapes": {},
-    }
+def record_retarget_overrides(scene=None):
+    """Captures manual retarget bone overrides from the active Bone List UI."""
+    active_scene = scene or getattr(bpy.context, "scene", None)
+    if active_scene is None:
+        return False
 
-    new_bone_list = {}
-    for key, values in detection_manager.bone_detection_list_custom.items():
-        if not values:
+    armature_target = detection_manager.get_target_armature()
+    bone_list = getattr(active_scene, "motive_retargeting_bone_list", None)
+    if not armature_target or not bone_list:
+        return False
+
+    auto_matches = detection_manager.detect_retarget_bones()
+    custom_map = detection_manager.custom_bone_aliases
+    changed = False
+
+    for item in bone_list:
+        src_name = (item.bone_name_source or "").strip()
+        tgt_name = (item.bone_name_target or "").strip()
+        if not src_name or not tgt_name:
             continue
-        cleaned = [v.lower() for v in values]
-        new_bone_list[key] = cleaned
 
-    new_custom_list["bones"] = new_bone_list
-    return new_custom_list
+        auto_target, auto_key = auto_matches.get(src_name, ("", ""))
+        if auto_target == tgt_name:
+            continue
+
+        src_low = src_name.lower()
+        tgt_low = tgt_name.lower()
+
+        if auto_key and auto_key != "spine":
+            existing = list(custom_map.get(auto_key, []))
+            auto_tgt_low = auto_target.lower()
+            if auto_tgt_low in existing:
+                if auto_key.startswith("custom_bone_") and len(existing) == 2:
+                    custom_map.pop(auto_key, None)
+                    changed = True
+                else:
+                    existing = [a for a in existing if a != auto_tgt_low]
+                    custom_map[auto_key] = existing
+                    detection_manager.refresh_merged_aliases()
+                    refreshed = detection_manager.detect_retarget_bones()
+                    new_tgt, _ = refreshed.get(src_name, ("", ""))
+                    if new_tgt.lower() == tgt_low:
+                        changed = True
+                        continue
+
+            updated = [a for a in custom_map.get(auto_key, []) if a != tgt_low]
+            updated.insert(0, tgt_low)
+            custom_map[auto_key] = updated
+            changed = True
+        else:
+            custom_map["custom_bone_" + src_low] = [src_low, tgt_low]
+            changed = True
+
+    if changed:
+        _persist_and_reload()
+    return changed
 
 
-def import_custom_list(directory, file_name):
-    file_path = os.path.join(directory, file_name)
-    new_custom_bone_list, _ = load_custom_lists_from_file(file_path=file_path)
+def merge_scheme_file(filepath):
+    """Imports and merges custom bone schemes from an external JSON file."""
+    imported = load_custom_schemes(pathlib.Path(filepath))
+    if not imported:
+        return False
 
-    for key, bones in detection_manager.bone_detection_list_custom.items():
-        if not new_custom_bone_list.get(key):
-            new_custom_bone_list[key] = []
+    custom_map = detection_manager.custom_bone_aliases
+    for key, existing in custom_map.items():
+        merged = list(imported.get(key, []))
+        for alias in existing:
+            if alias not in merged:
+                merged.append(alias)
+        imported[key] = merged
 
-        for bone in new_custom_bone_list[key]:
-            if bone in bones:
-                bones.remove(bone)
-
-        new_custom_bone_list[key] += bones
-
-    detection_manager.bone_detection_list_custom = new_custom_bone_list
+    detection_manager.custom_bone_aliases = imported
+    _persist_and_reload()
+    return True
 
 
-def export_custom_list(file_path):
-    if not detection_manager.bone_detection_list_custom:
+def export_scheme_file(filepath):
+    """Exports active custom bone schemes to the specified JSON path."""
+    if not detection_manager.custom_bone_aliases:
         return None
+    out_path = pathlib.Path(filepath)
+    save_custom_schemes(detection_manager.custom_bone_aliases, file_path=out_path)
+    return out_path.name
 
-    save_custom_to_file(file_path=file_path)
-    return os.path.basename(file_path)
 
-
-def delete_custom_bone_list():
-    detection_manager.bone_detection_list_custom = {}
-    save_to_file_and_update()
+def reset_custom_schemes():
+    """Clears all saved custom bone schemes and reloads default aliases."""
+    detection_manager.custom_bone_aliases = {}
+    _persist_and_reload()

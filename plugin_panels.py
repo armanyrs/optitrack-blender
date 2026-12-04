@@ -249,64 +249,54 @@ class AssignObjects(Panel):
                 row = layout.row(align=True)
                 row.label(text="Start Motive connection to stream.", icon="INFO")
 
-            # Realtime Retargeter Setup (Rokoko Style)
+            # Real-time character bone retargeting controls
             self.draw_actor_retarget(layout, obj)
 
     @staticmethod
     def draw_actor_retarget(layout, obj):
         layout.separator()
 
-        split = layout.row(align=True)
-        row = split.split(factor=0.16, align=True)
-        row.label(text="Bones:")
-        row.operator("motive.detect_actor_bones", text="Auto Detect")
-        row.operator("motive.init_tpose", text="Set as T-Pose")
-        row.operator("motive.reset_tpose", text="Reset to T-Pose")
+        ctrl_box = layout.box()
+        ctrl_box.label(text="Actor Bone Mapping & Reference Pose:")
+        btn_row = ctrl_box.row(align=True)
+        btn_row.operator("motive.detect_actor_bones", text="Auto Detect", icon="AUTO")
+        btn_row.operator("motive.init_tpose", text="Set as T-Pose")
+        btn_row.operator("motive.reset_tpose", text="Reset to T-Pose")
 
         custom_data = obj.get("CUSTOM")
-        has_tpose = custom_data and (
-            custom_data.get("motive_tpose_bones") or custom_data.get("rsl_tpose_bones")
-        )
-        if not has_tpose:
-            row = layout.row(align=True)
-            row.label(text="T-Pose is not set yet!", icon="ERROR")
+        if not (custom_data and custom_data.get("motive_tpose_bones")):
+            ctrl_box.label(text="Optional: Set reference T-Pose if needed.", icon="INFO")
 
-        draw_custom_naming_schemes(layout)
+        draw_custom_scheme_controls(layout)
 
-        col = layout.column()
-        for actor_bone in animation_lists.get_bones().keys():
-            split = col.row(align=True)
-            row = split.split(factor=0.32, align=True)
-            row.label(text=actor_bone + ":")
-            row.prop_search(obj, "motive_actor_" + actor_bone, obj.pose, "bones", text="")
+        body_box = layout.box()
+        body_box.label(text="Body Bones:")
+        for bone_key in animation_lists.BODY_BONE_KEYS:
+            row = body_box.split(factor=0.34, align=True)
+            row.label(text=f"{bone_key}:")
+            row.prop_search(obj, f"motive_actor_{bone_key}", obj.pose, "bones", text="")
 
-            if actor_bone == "rightToe":
-                col.separator()
-                row = col.row(align=True)
-                row.label(text="Gloves:", icon="VIEW_PAN")
-
-            if actor_bone == "leftLittleDistal":
-                col.separator()
+        finger_box = layout.box()
+        finger_box.label(text="Hand & Finger Bones:", icon="VIEW_PAN")
+        for bone_key in animation_lists.FINGER_BONE_KEYS:
+            row = finger_box.split(factor=0.38, align=True)
+            row.label(text=f"{bone_key}:")
+            row.prop_search(obj, f"motive_actor_{bone_key}", obj.pose, "bones", text="")
 
 
-def draw_custom_naming_schemes(layout):
-    layout.separator()
+def draw_custom_scheme_controls(layout):
+    scheme_box = layout.box()
+    scheme_box.label(text="Custom Naming Schemes:")
+    scheme_box.operator("motive.save_custom_bones", text="Save Current Naming Scheme")
 
-    row = layout.row(align=True)
-    row.label(text="Custom Naming Schemes:")
-    row.operator("motive.save_custom_bones", text="Save Current Naming Scheme")
+    btn_row = scheme_box.row(align=True)
+    btn_row.scale_y = 0.95
+    btn_row.operator("motive.import_custom_schemes", text="Import")
+    btn_row.operator("motive.export_custom_schemes", text="Export")
 
-    subrow = layout.row(align=True)
-    row = subrow.row(align=True)
-    row.scale_y = 0.9
-    row.operator("motive.import_custom_schemes", text="Import")
-    row.operator("motive.export_custom_schemes", text="Export")
-    row = subrow.row(align=True)
-    row.scale_y = 0.9
-    row.alignment = "RIGHT"
-    row.operator("motive.clear_custom_bones", text="", icon="X")
-
-    layout.separator()
+    clear_row = btn_row.row(align=True)
+    clear_row.alignment = "RIGHT"
+    clear_row.operator("motive.clear_custom_bones", text="", icon="X")
 
 
 class AllocatedObjects(Panel):
