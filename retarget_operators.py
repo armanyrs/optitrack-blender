@@ -292,8 +292,12 @@ def _build_retarget_link(context, armature_source, armature_target, retarget_bon
 
     try:
         # 2. Evaluate clean reference pose (REST or CURRENT)
-        armature_source.data.pose_position = "POSE"
-        armature_target.data.pose_position = "POSE"
+        for arm in (armature_source, armature_target):
+            if arm.data.pose_position != "POSE":
+                try:
+                    arm.data.pose_position = "POSE"
+                except Exception:
+                    pass
 
         if use_rest:
             if armature_source.animation_data:
@@ -368,12 +372,8 @@ def _build_retarget_link(context, armature_source, armature_target, retarget_bon
                 r_new_rest = _orthonormalize_mat3(m_helper_ref_rot_inv @ r_tgt_world)
                 bone_ref_specs[item.bone_name_target] = (None, r_new_rest)
 
-        # 3. Create Anchor Empty
-        target_collection = (
-            armature_target.users_collection[0]
-            if armature_target.users_collection
-            else context.collection
-        )
+        # 3. Create Anchor Empty in local writable scene collection
+        target_collection = context.scene.collection
         anchor = bpy.data.objects.new(ANCHOR_PREFIX + armature_target.name, None)
         anchor.empty_display_type = "ARROWS"
         anchor.empty_display_size = 0.25
@@ -678,6 +678,23 @@ class MOTIVE_OT_retarget_animation(Operator):
             self.report({"ERROR"}, "Source and target armature are the same!")
             return {"CANCELLED"}
 
+        if armature_target.library is not None:
+            self.report(
+                {"ERROR"},
+                "Target armature is linked (read-only). Create an editable Library Override first (Object > Library Override > Make).",
+            )
+            return {"CANCELLED"}
+
+        if (
+            getattr(armature_target, "override_library", None) is not None
+            and armature_target.override_library.is_system_override
+        ):
+            self.report(
+                {"ERROR"},
+                "Target armature is a non-editable system Library Override. Make it editable first (Outliner > Right-click > Library Override > Make > Selected & Content).",
+            )
+            return {"CANCELLED"}
+
         if context.active_object and context.active_object.mode != "OBJECT":
             bpy.ops.object.mode_set(mode="OBJECT")
 
@@ -741,7 +758,11 @@ class MOTIVE_OT_retarget_animation(Operator):
         finally:
             # Always clean up temporary helper armature, anchor, and constraints
             _cleanup_retarget_link(armature_target, reset_pose=False)
-            armature_target.rotation_mode = rotation_mode
+            if armature_target.rotation_mode != rotation_mode:
+                try:
+                    armature_target.rotation_mode = rotation_mode
+                except Exception:
+                    pass
 
         bpy.ops.object.select_all(action="DESELECT")
         utils.set_active(armature_target)
