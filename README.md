@@ -25,7 +25,7 @@ Official-compatible OptiTrack Motive add-on for **Blender 3.6 – 5.3**, enablin
 ## How to Install
 
 ### Option A: From Release ZIP (Recommended)
-1. Download the plugin ZIP archive (e.g., `optitrack_blender_v1.2.3.zip`).
+1. Download the plugin ZIP archive (e.g., `optitrack_blender_v1.3.0.zip`).
 2. Open Blender and go to **Edit > Preferences > Add-ons > Install from Disk...** (or drag and drop the ZIP into Blender 4.2+).
 3. Search for **Motive Blender Plugin** and enable the checkbox.
 4. Press **N** in the 3D Viewport to open the **Motive** sidebar panel.
