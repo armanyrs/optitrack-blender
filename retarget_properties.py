@@ -13,13 +13,26 @@ from .core import animation_lists
 
 
 def poll_source_armatures(self, obj):
-    """Filters source objects to armatures that have an animated action."""
-    return obj.type == "ARMATURE" and bool(obj.animation_data and obj.animation_data.action)
+    """Filters source objects to armatures in the active scene that have an animated action."""
+    if obj.type != "ARMATURE" or not (obj.animation_data and obj.animation_data.action):
+        return False
+    scene = getattr(bpy.context, "scene", None)
+    if scene is not None and not any(o == obj for o in scene.objects):
+        return False
+    return True
 
 
 def poll_target_armatures(self, obj):
-    """Filters target objects to armatures different from source."""
-    return obj.type == "ARMATURE" and obj != get_source_armature()
+    """Filters target objects to editable armatures in the active scene, different from source."""
+    if obj.type != "ARMATURE" or obj == get_source_armature():
+        return False
+    # Exclude read-only linked datablocks (keep local armatures and Library Overrides)
+    if obj.library is not None:
+        return False
+    scene = getattr(bpy.context, "scene", None)
+    if scene is not None and not any(o == obj for o in scene.objects):
+        return False
+    return True
 
 
 def clear_bone_list(self, context):
