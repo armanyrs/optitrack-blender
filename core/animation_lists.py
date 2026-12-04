@@ -1,89 +1,78 @@
+# SPDX-License-Identifier: GPL-2.0-only
 from collections import OrderedDict
 import re
-from mathutils import Quaternion
 
 _LIVE_BONE_DELIM_RE = re.compile(r'[_:\-\.\s/"\'\\|]+')
 
-# Canonical actor bone list with reference T-pose rotations
-actor_bones = OrderedDict()
-actor_bones["hip"] = Quaternion((-1.0, 0.0, -0.0, 0.0))
-actor_bones["spine"] = Quaternion((-0.0, -0.0, 0.0, -1.0))
-actor_bones["chest"] = Quaternion((-0.0, -0.0, 0.0, -1.0))
-actor_bones["neck"] = Quaternion((-0.0, -0.0, 0.0, -1.0))
-actor_bones["head"] = Quaternion((-0.0, -0.0, 0.0, -1.0))
+BODY_BONE_KEYS = (
+    "hip",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "leftShoulder",
+    "leftUpperArm",
+    "leftLowerArm",
+    "leftHand",
+    "rightShoulder",
+    "rightUpperArm",
+    "rightLowerArm",
+    "rightHand",
+    "leftUpLeg",
+    "leftLeg",
+    "leftFoot",
+    "leftToe",
+    "rightUpLeg",
+    "rightLeg",
+    "rightFoot",
+    "rightToe",
+)
 
-actor_bones["leftShoulder"] = Quaternion((-0.70711, 0.0, 0.0, 0.70711))
-actor_bones["leftUpperArm"] = Quaternion((-0.5, -0.5, -0.5, 0.5))
-actor_bones["leftLowerArm"] = Quaternion((-0.5, -0.5, -0.5, 0.5))
-actor_bones["leftHand"] = Quaternion((-0.5, -0.5, -0.5, 0.5))
+FINGER_BONE_KEYS = (
+    "leftThumbProximal",
+    "leftThumbMedial",
+    "leftThumbDistal",
+    "leftIndexProximal",
+    "leftIndexMedial",
+    "leftIndexDistal",
+    "leftMiddleProximal",
+    "leftMiddleMedial",
+    "leftMiddleDistal",
+    "leftRingProximal",
+    "leftRingMedial",
+    "leftRingDistal",
+    "leftLittleProximal",
+    "leftLittleMedial",
+    "leftLittleDistal",
+    "rightThumbProximal",
+    "rightThumbMedial",
+    "rightThumbDistal",
+    "rightIndexProximal",
+    "rightIndexMedial",
+    "rightIndexDistal",
+    "rightMiddleProximal",
+    "rightMiddleMedial",
+    "rightMiddleDistal",
+    "rightRingProximal",
+    "rightRingMedial",
+    "rightRingDistal",
+    "rightLittleProximal",
+    "rightLittleMedial",
+    "rightLittleDistal",
+)
 
-actor_bones["rightShoulder"] = Quaternion((0.70711, 0.0, -0.0, 0.70711))
-actor_bones["rightUpperArm"] = Quaternion((0.5, 0.5, -0.5, 0.5))
-actor_bones["rightLowerArm"] = Quaternion((0.5, 0.5, -0.5, 0.5))
-actor_bones["rightHand"] = Quaternion((0.5, 0.5, -0.5, 0.5))
+ALL_BONE_KEYS = BODY_BONE_KEYS + FINGER_BONE_KEYS
 
-actor_bones["leftUpLeg"] = Quaternion((0.70711, -0.0, 0.70711, -0.0))
-actor_bones["leftLeg"] = Quaternion((0.70711, -0.0, 0.70711, 0.0))
-actor_bones["leftFoot"] = Quaternion((0.0, -0.0, 0.70711, -0.70711))
-actor_bones["leftToe"] = Quaternion((0.0, -0.0, 0.70711, -0.70711))
-
-actor_bones["rightUpLeg"] = Quaternion((0.70711, -0.0, -0.70711, 0.0))
-actor_bones["rightLeg"] = Quaternion((0.70711, -0.0, -0.70711, 0.0))
-actor_bones["rightFoot"] = Quaternion((0.0, 0.0, -0.70711, 0.70711))
-actor_bones["rightToe"] = Quaternion((0.0, 0.0, -0.70711, 0.70711))
-
-# Extended with gloves/fingers
-glove_bones = OrderedDict(actor_bones)
-
-glove_bones["leftThumbProximal"] = Quaternion((-0.0923, -0.56098, -0.70106, 0.43046))
-glove_bones["leftThumbMedial"] = Quaternion((-0.2706, -0.65328, -0.65328, 0.2706))
-glove_bones["leftThumbDistal"] = Quaternion((-0.2706, -0.65328, -0.65328, 0.2706))
-
-glove_bones["leftIndexProximal"] = Quaternion((-0.5, -0.5, -0.5, 0.5))
-glove_bones["leftIndexMedial"] = Quaternion((-0.5, -0.5, -0.5, 0.5))
-glove_bones["leftIndexDistal"] = Quaternion((-0.5, -0.5, -0.5, 0.5))
-
-glove_bones["leftMiddleProximal"] = Quaternion((-0.5, -0.5, -0.5, 0.5))
-glove_bones["leftMiddleMedial"] = Quaternion((-0.5, -0.5, -0.5, 0.5))
-glove_bones["leftMiddleDistal"] = Quaternion((-0.5, -0.5, -0.5, 0.5))
-
-glove_bones["leftRingProximal"] = Quaternion((-0.5, -0.5, -0.5, 0.5))
-glove_bones["leftRingMedial"] = Quaternion((-0.5, -0.5, -0.5, 0.5))
-glove_bones["leftRingDistal"] = Quaternion((-0.5, -0.5, -0.5, 0.5))
-
-glove_bones["leftLittleProximal"] = Quaternion((-0.5, -0.5, -0.5, 0.5))
-glove_bones["leftLittleMedial"] = Quaternion((-0.5, -0.5, -0.5, 0.5))
-glove_bones["leftLittleDistal"] = Quaternion((-0.5, -0.5, -0.5, 0.5))
-
-glove_bones["rightThumbProximal"] = Quaternion((0.0923, 0.56099, -0.70106, 0.43046))
-glove_bones["rightThumbMedial"] = Quaternion((0.2706, 0.65328, -0.65328, 0.2706))
-glove_bones["rightThumbDistal"] = Quaternion((0.2706, 0.65328, -0.65328, 0.2706))
-
-glove_bones["rightIndexProximal"] = Quaternion((0.5, 0.5, -0.5, 0.5))
-glove_bones["rightIndexMedial"] = Quaternion((0.5, 0.5, -0.5, 0.5))
-glove_bones["rightIndexDistal"] = Quaternion((0.5, 0.5, -0.5, 0.5))
-
-glove_bones["rightMiddleProximal"] = Quaternion((0.5, 0.5, -0.5, 0.5))
-glove_bones["rightMiddleMedial"] = Quaternion((0.5, 0.5, -0.5, 0.5))
-glove_bones["rightMiddleDistal"] = Quaternion((0.5, 0.5, -0.5, 0.5))
-
-glove_bones["rightRingProximal"] = Quaternion((0.5, 0.5, -0.5, 0.5))
-glove_bones["rightRingMedial"] = Quaternion((0.5, 0.5, -0.5, 0.5))
-glove_bones["rightRingDistal"] = Quaternion((0.5, 0.5, -0.5, 0.5))
-
-glove_bones["rightLittleProximal"] = Quaternion((0.5, 0.5, -0.5, 0.5))
-glove_bones["rightLittleMedial"] = Quaternion((0.5, 0.5, -0.5, 0.5))
-glove_bones["rightLittleDistal"] = Quaternion((0.5, 0.5, -0.5, 0.5))
+_BODY_BONES_MAP = OrderedDict.fromkeys(BODY_BONE_KEYS)
+_ALL_BONES_MAP = OrderedDict.fromkeys(ALL_BONE_KEYS)
 
 
 def get_bones(with_gloves=True):
-    """
-    Return all canonical bones with their reference T-pose rotations.
-    """
-    return glove_bones if with_gloves else actor_bones
+    """Return ordered canonical bone keys (body-only or body + fingers)."""
+    return _ALL_BONES_MAP if with_gloves else _BODY_BONES_MAP
 
 
-# Mapping between Motive native bone names and canonical Rokoko bone keys
+# Mapping between Motive native bone names and canonical humanoid bone keys
 MOTIVE_TO_CANONICAL = {
     "Hip": "hip",
     "Ab": "spine",

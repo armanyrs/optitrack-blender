@@ -261,11 +261,7 @@ class SkeletonData:
 
             # Check if this object has retargeting mapped bones
             custom_data = object.get("CUSTOM", {})
-            tpose_bones = (
-                custom_data.get("motive_tpose_bones")
-                or custom_data.get("rsl_tpose_bones")
-                or {}
-            )
+            tpose_bones = custom_data.get("motive_tpose_bones") or {}
 
             has_mapped_bones = any(
                 bool(getattr(object, "motive_actor_" + b, None))

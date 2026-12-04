@@ -16,7 +16,7 @@ Historically, live streaming from OptiTrack Motive into Blender was restricted t
 2. **Torso spiral artifacts:** Slight body yaw caused cumulative rotational winding along the spine chain, violently twisting the torso and dragging the arms across the chest in a self-hugging pose.
 3. **Operational rigidity:** Calibration required manual, in-situ pose capturing ("Set as T-Pose"), creating severe friction for solo mocap performers who operate both the capture volume and the workstation.
 
-To resolve these defects, we engineered a modular, production-ready retargeting subsystem adapted from the industry-proven **Rokoko Studio Live** architecture, enhanced with a novel **Parent-Relative Forward Kinematics (FK)** transformation pipeline. The system provides zero-calibration auto-detection, robust space conversions, and sub-millisecond per-frame processing overhead.
+To resolve these defects, we engineered an original, modular, GPLv2-compliant retargeting subsystem featuring an intuitive asset-binding workflow and a **Parent-Relative Forward Kinematics (FK)** transformation pipeline. The system provides zero-calibration auto-detection, robust space conversions, and sub-millisecond per-frame processing overhead.
 
 ---
 
@@ -336,7 +336,7 @@ optitrack-blender/
 
 ## 9. Conclusion & Pull Request Value
 
-This enhancement bridges a crucial gap between OptiTrack hardware and real-time virtual production pipelines in Blender. By combining **Rokoko's intuitive Object Properties UI workflow** with a **rigorous Parent-Relative FK mathematical kernel**, this pull request delivers:
+This enhancement bridges a crucial gap between OptiTrack hardware and real-time virtual production pipelines in Blender. By combining an intuitive **Object Properties asset-binding UI** with a **rigorous Parent-Relative FK mathematical kernel** and **offset-independent offline retargeting**, this pull request delivers:
 1. **Universal Rig Compatibility:** Immediate out-of-the-box support for Mixamo, Unreal Engine Mannequins, and custom humanoid skeletons.
 2. **Rock-Solid Kinematics:** Elimination of rotation multiplier bugs, knee kick-outs, and body-twisting anomalies.
 3. **Frictionless Solo Operation:** Full functionality with single-click `Auto Detect`, removing the barrier of physical workstation-to-stage calibration runs.

@@ -1,7 +1,5 @@
 {
-    "motive_custom_names": true,
-    "rokoko_custom_names": true,
+    "format": "optitrack_motive_bone_schemes",
     "version": 1,
-    "bones": {},
-    "shapes": {}
+    "bones": {}
 }

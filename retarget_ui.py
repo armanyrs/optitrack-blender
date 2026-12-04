@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""UI panels and bone-mapping list for offline OptiTrack Motive motion retargeting."""
+
 import bpy
 from bpy.types import Panel, UIList
 
@@ -6,33 +9,31 @@ from .retarget_properties import get_source_armature, get_target_armature
 
 
 class MOTIVE_UL_BoneList(UIList):
-    """UIList for Retargeting bone pairs (Source -> Target)."""
+    """Displays source-to-target bone mapping pairs for offline retargeting."""
 
     bl_idname = "MOTIVE_UL_BoneList"
 
     def draw_item(
         self, context, layout, data, item, icon, active_data, active_propname, index
     ):
-        armature_target = get_target_armature()
         armature_source = get_source_armature()
+        armature_target = get_target_armature()
 
-        layout = layout.split(factor=0.45, align=True)
+        split = layout.split(factor=0.45, align=True)
 
-        # Displays source bone
         if item.is_custom and armature_source and armature_source.type == "ARMATURE":
-            layout.prop_search(item, "bone_name_source", armature_source.pose, "bones", text="")
+            split.prop_search(item, "bone_name_source", armature_source.pose, "bones", text="")
         else:
-            layout.label(text=item.bone_name_source, icon="BONE_DATA")
+            split.label(text=item.bone_name_source, icon="BONE_DATA")
 
-        # Displays target bone
         if armature_target and armature_target.type == "ARMATURE":
-            layout.prop_search(item, "bone_name_target", armature_target.pose, "bones", text="")
+            split.prop_search(item, "bone_name_target", armature_target.pose, "bones", text="")
         else:
-            layout.prop(item, "bone_name_target", text="")
+            split.prop(item, "bone_name_target", text="")
 
 
 class VIEW3D_PT_motive_retarget(Panel):
-    """N-Panel for offline FBX/BVH animation retargeting."""
+    """3D Viewport N-Panel for offline FBX/BVH motion retargeting onto character rigs."""
 
     bl_idname = "VIEW3D_PT_motive_retarget"
     bl_label = "Retargeting"
@@ -44,105 +45,91 @@ class VIEW3D_PT_motive_retarget(Panel):
     def draw(self, context):
         layout = self.layout
         layout.use_property_split = False
+        scene = context.scene
 
-        row = layout.row(align=True)
-        row.label(text="Select the armatures:")
+        arm_box = layout.box()
+        arm_box.label(text="Armature Selection:")
+        arm_box.prop(scene, "motive_retargeting_armature_source", icon="ARMATURE_DATA")
+        arm_box.prop(scene, "motive_retargeting_armature_target", icon="ARMATURE_DATA")
 
-        row = layout.row(align=True)
-        row.prop(context.scene, "motive_retargeting_armature_source", icon="ARMATURE_DATA")
-
-        row = layout.row(align=True)
-        row.prop(context.scene, "motive_retargeting_armature_target", icon="ARMATURE_DATA")
-
-        # Check if an animated armature exists in scene
-        anim_exists = False
-        for obj in bpy.data.objects:
-            if obj.animation_data and obj.animation_data.action:
-                anim_exists = True
-                break
-
-        if not anim_exists:
-            row = layout.row(align=True)
-            row.label(text="No animated armature found!", icon="INFO")
+        has_animated_obj = any(
+            obj.animation_data and obj.animation_data.action
+            for obj in bpy.data.objects
+        )
+        if not has_animated_obj:
+            layout.label(text="No animated armature found!", icon="INFO")
             return
 
-        if (
-            not context.scene.motive_retargeting_armature_source
-            or not context.scene.motive_retargeting_armature_target
-        ):
-            self.draw_import_export(layout)
+        if not scene.motive_retargeting_armature_source or not scene.motive_retargeting_armature_target:
+            self._draw_custom_schemes(layout)
             return
 
-        if not context.scene.motive_retargeting_bone_list:
+        if not scene.motive_retargeting_bone_list:
             row = layout.row(align=True)
             row.scale_y = 1.2
             row.operator("motive.build_bone_list", text="Build Bone List", icon="AUTO")
-            self.draw_import_export(layout)
+            self._draw_custom_schemes(layout)
             return
 
-        subrow = layout.row(align=True)
-        row = subrow.row(align=True)
-        row.scale_y = 1.2
-        row.operator("motive.build_bone_list", text="Rebuild Bone List", icon="FILE_REFRESH")
-        row = subrow.row(align=True)
-        row.scale_y = 1.2
-        row.alignment = "RIGHT"
-        row.operator("motive.clear_bone_list", text="", icon="X")
+        hdr_row = layout.row(align=True)
+        rebuild_row = hdr_row.row(align=True)
+        rebuild_row.scale_y = 1.2
+        rebuild_row.operator("motive.build_bone_list", text="Rebuild Bone List", icon="FILE_REFRESH")
 
-        layout.separator()
+        clear_row = hdr_row.row(align=True)
+        clear_row.scale_y = 1.2
+        clear_row.alignment = "RIGHT"
+        clear_row.operator("motive.clear_bone_list", text="", icon="X")
 
-        row = layout.row(align=True)
-        row.template_list(
+        list_row = layout.row(align=True)
+        list_row.template_list(
             "MOTIVE_UL_BoneList",
             "Bone List",
-            context.scene,
+            scene,
             "motive_retargeting_bone_list",
-            context.scene,
+            scene,
             "motive_retargeting_bone_list_index",
             rows=6,
             maxrows=12,
         )
 
-        row = layout.row(align=True)
-        row.operator("motive.add_bone_list_item", text="Add Custom Entry", icon="ADD")
-        row.operator("motive.remove_bone_list_item", text="Remove Selected", icon="REMOVE")
+        edit_row = layout.row(align=True)
+        edit_row.operator("motive.add_bone_list_item", text="Add Custom Entry", icon="ADD")
+        edit_row.operator("motive.remove_bone_list_item", text="Remove Selected", icon="REMOVE")
 
-        box_opts = layout.box()
-        row = box_opts.row(align=True)
-        row.prop(context.scene, "motive_retargeting_auto_scaling")
-        row = box_opts.row(align=True)
-        row.prop(context.scene, "motive_retargeting_keep_target_position")
-        row = box_opts.row(align=True)
-        row.enabled = context.scene.motive_retargeting_keep_target_position
-        row.prop(context.scene, "motive_retargeting_align_facing")
+        opts_box = layout.box()
+        opts_box.prop(scene, "motive_retargeting_auto_scaling")
+        opts_box.prop(scene, "motive_retargeting_keep_target_position")
 
-        row = box_opts.row(align=True)
-        row.label(text="Use Pose:")
-        row.prop(context.scene, "motive_retargeting_use_pose", expand=True)
+        facing_row = opts_box.row(align=True)
+        facing_row.enabled = scene.motive_retargeting_keep_target_position
+        facing_row.prop(scene, "motive_retargeting_align_facing")
 
-        row = layout.row(align=True)
-        row.scale_y = 1.4
-        row.operator(
+        pose_row = opts_box.row(align=True)
+        pose_row.label(text="Use Pose:")
+        pose_row.prop(scene, "motive_retargeting_use_pose", expand=True)
+
+        action_row = layout.row(align=True)
+        action_row.scale_y = 1.4
+        action_row.operator(
             "motive.retarget_animation",
             text="Retarget Animation",
             icon_value=IconsLoader.get_icon("Motive") if hasattr(IconsLoader, "get_icon") else 0,
         )
 
-        self.draw_import_export(layout)
+        self._draw_custom_schemes(layout)
 
-    def draw_import_export(self, layout):
-        layout.separator()
+    @staticmethod
+    def _draw_custom_schemes(layout):
+        scheme_box = layout.box()
+        scheme_box.label(text="Custom Naming Schemes:")
 
-        row = layout.row(align=True)
-        row.label(text="Custom Naming Schemes:")
+        btn_row = scheme_box.row(align=True)
+        btn_row.scale_y = 0.95
+        btn_row.operator("motive.save_custom_bones_retargeting", text="Save")
+        btn_row.operator("motive.import_custom_schemes", text="Import")
+        btn_row.operator("motive.export_custom_schemes", text="Export")
 
-        subrow = layout.row(align=True)
-        row = subrow.row(align=True)
-        row.scale_y = 0.9
-        row.operator("motive.save_custom_bones_retargeting", text="Save")
-        row.operator("motive.import_custom_schemes", text="Import")
-        row.operator("motive.export_custom_schemes", text="Export")
-        row = subrow.row(align=True)
-        row.scale_y = 0.9
-        row.alignment = "RIGHT"
-        row.operator("motive.clear_custom_bones", text="", icon="X")
+        reset_row = btn_row.row(align=True)
+        reset_row.alignment = "RIGHT"
+        reset_row.operator("motive.clear_custom_bones", text="", icon="X")

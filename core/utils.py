@@ -1,63 +1,34 @@
-import math
-import sys
+# SPDX-License-Identifier: GPL-2.0-only
+"""Small Blender viewport, selection, and EditBone alignment utilities."""
+
 import bpy
-from mathutils import Matrix, Vector
-
-
-def ui_refresh_properties():
-    # Refreshes the properties panel
-    for windowManager in bpy.data.window_managers:
-        for window in windowManager.windows:
-            for area in window.screen.areas:
-                if area.type == "PROPERTIES":
-                    area.tag_redraw()
-
-
-def ui_refresh_view_3d():
-    # Refreshes the view 3D panel
-    for windowManager in bpy.data.window_managers:
-        for window in windowManager.windows:
-            for area in window.screen.areas:
-                if area.type == "VIEW_3D":
-                    area.tag_redraw()
-
-
-def ui_refresh_all():
-    if not hasattr(bpy.data, "window_managers"):
-        return
-    for windowManager in bpy.data.window_managers:
-        for window in windowManager.windows:
-            for area in window.screen.areas:
-                area.tag_redraw()
 
 
 def set_active(obj):
-    obj.select_set(True)
+    """Unhides, selects, and sets the given object active in the current ViewLayer."""
     obj.hide_set(False)
+    obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
 
 
-def mat3_to_vec_roll(mat):
-    vecmat = vec_roll_to_mat3(mat.col[1], 0)
-    vecmatinv = vecmat.inverted()
-    rollmat = vecmatinv @ mat
-    roll = math.atan2(rollmat[0][2], rollmat[2][2])
-    return roll
+def tag_redraw_areas(area_types=None):
+    """Tags matching Blender UI areas for redraw."""
+    wm = getattr(bpy.data, "window_managers", None)
+    if not wm:
+        return
+    for window_manager in wm:
+        for window in window_manager.windows:
+            for area in window.screen.areas:
+                if area_types is None or area.type in area_types:
+                    area.tag_redraw()
 
 
-def vec_roll_to_mat3(vec, roll):
-    target = Vector((0, 0.1, 0))
-    nor = vec.normalized()
-    axis = target.cross(nor)
-    if axis.dot(axis) > 0.0000000001:
-        axis.normalize()
-        theta = target.angle(nor)
-        bMatrix = Matrix.Rotation(theta, 3, axis)
-    else:
-        updown = 1 if target.dot(nor) > 0 else -1
-        bMatrix = Matrix.Scale(updown, 3)
-        bMatrix[2][2] = 1.0
+def align_edit_bone_to_matrix(edit_bone, head, rotation_mat3, length=0.1):
+    """Positions and orients a Blender EditBone directly from a 3x3 rotation matrix."""
+    safe_len = max(float(length), 1e-4)
+    y_axis = rotation_mat3.col[1].normalized()
+    z_axis = rotation_mat3.col[2].normalized()
 
-    rMatrix = Matrix.Rotation(roll, 3, nor)
-    mat = rMatrix @ bMatrix
-    return mat
+    edit_bone.head = head.copy()
+    edit_bone.tail = head + y_axis * safe_len
+    edit_bone.align_roll(z_axis)
